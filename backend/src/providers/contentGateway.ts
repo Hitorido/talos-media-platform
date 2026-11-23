@@ -192,10 +192,11 @@ export const contentGateway = {
     query: string;
     providerId?: string;
     preferredProviderId?: string;
+    browse?: boolean;
   }): Promise<{ results: BackendSearchResult[]; attemptedProviders: string[] }> => {
     const mediaType = assertMediaType(params.mediaType);
     const query = params.query.trim();
-    if (!query) {
+    if (!query && !(params.browse && params.providerId)) {
       throw new ProviderGatewayError('Query parameter "q" is required.', 400, 'INVALID_QUERY');
     }
 

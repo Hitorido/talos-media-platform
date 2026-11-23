@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+build/
+bin/
+out/
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+local.properties
+*.log
+*.pem
+*.key

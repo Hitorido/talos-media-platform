@@ -15,6 +15,9 @@ export const ENV = {
   CONSUMET_BASE_URL: process.env.CONSUMET_BASE_URL?.trim() || '',
   /** Optional future scraper backend base URL. */
   SCRAPER_BACKEND_URL: process.env.SCRAPER_BACKEND_URL?.trim() || '',
+  /** Private Kotatsu Redo JVM parser service; not exposed to app clients. */
+  KOTATSU_PARSER_URL: process.env.KOTATSU_PARSER_URL?.trim().replace(/\/$/, '') || '',
+  KOTATSU_PARSER_TOKEN: process.env.KOTATSU_PARSER_TOKEN?.trim() || '',
   /** Timeout for outbound provider requests (ms). */
   PROVIDER_REQUEST_TIMEOUT_MS: Number.parseInt(
     process.env.PROVIDER_REQUEST_TIMEOUT_MS || '15000',

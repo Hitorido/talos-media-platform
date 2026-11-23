@@ -26,6 +26,13 @@ export function imageTarget(provider: string, path: unknown) {
     /^\/\d{4}\/\d{2}\/\d{2}\/[a-zA-Z0-9-]+\.(?:webp|png|jpe?g)$/.test(path)
   )
     return { url: 'https://cdn.manhuaplus.org' + path, referer: 'https://manhuaplus.org/' };
+  if (
+    provider === 'gdscans' &&
+    /^\/wp-content\/uploads\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:webp|png|jpe?g)$/.test(
+      path,
+    )
+  )
+    return { url: 'https://gdscans.com' + path, referer: 'https://gdscans.com/' };
   throw new ProviderGatewayError('Unsupported source or media path.', 400);
 }
 export function checkedRange(value?: string) {

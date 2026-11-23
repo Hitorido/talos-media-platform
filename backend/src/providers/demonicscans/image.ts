@@ -3,17 +3,27 @@ import { ProviderGatewayError } from '../types.js';
 
 export async function demonicScansImage(req: Request, res: Response) {
   const { url } = req.query;
+  let imageUrl: URL | undefined;
+  if (typeof url === 'string') {
+    try {
+      imageUrl = new URL(url);
+    } catch {
+      imageUrl = undefined;
+    }
+  }
   if (
     Object.keys(req.query).some((key) => key !== 'url') ||
-    typeof url !== 'string' ||
-    !url.startsWith('https://mangareadon.org/')
+    !imageUrl ||
+    imageUrl.origin !== 'https://mangareadon.org' ||
+    imageUrl.username ||
+    imageUrl.password
   ) {
     throw new ProviderGatewayError('Invalid DemonicScans image URL.', 400, 'INVALID_IMAGE_URL');
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetch(url, {
+    const response = await fetch(imageUrl.href, {
       redirect: 'error',
       signal: controller.signal,
       headers: {

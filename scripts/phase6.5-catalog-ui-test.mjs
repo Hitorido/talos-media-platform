@@ -138,16 +138,17 @@ assert.deepEqual(
 console.log('PASS descending known counts with unknown counts last');
 
 let opened;
+let sourcePickerStateIndex = 0;
 const sourceChoices = [
   { id: 'first__one', providerId: 'first', title: 'Same title', type: 'manga', chapterCount: 10 },
   { id: 'second__two', providerId: 'second', title: 'Same title', type: 'manga', chapterCount: 20 },
 ];
 const { SearchResultsList: WithPicker } = load('components/search/SearchResultsList.tsx', {
   react: {
-    useState: (value) => [
-      value === null ? grouping.groupSearchResults(sourceChoices)[0] : value,
-      () => {},
-    ],
+    useState(value) {
+      const index = sourcePickerStateIndex++;
+      return [index === 0 ? grouping.groupSearchResults(sourceChoices)[0] : value, () => {}];
+    },
     useEffect() {},
     useMemo: (fn) => fn(),
   },
@@ -178,3 +179,22 @@ assert.deepEqual(
 picker.props.onSelect('second__two');
 assert.equal(opened, sourceChoices[1]);
 console.log('PASS grouped card source picker opens the selected original source record');
+
+const { SourceFilter } = load('components/search/SourceFilter.tsx', {
+  'react/jsx-runtime': { jsx, jsxs: jsx },
+  'react-native': { ScrollView: 'ScrollView', View: 'View' },
+  '@/components/ui': { Button: 'Button' },
+});
+const sourceFilterTree = SourceFilter({
+  sources: ['AniList', 'MangaDex'],
+  value: 'All sources',
+  onChange() {},
+});
+const sourceButtons = nodes(sourceFilterTree, 'Button');
+assert.deepEqual(
+  sourceButtons.map((button) => button.props.label),
+  ['All sources', 'AniList', 'MangaDex'],
+);
+assert.ok(sourceButtons.every((button) => button.props.className.includes('h-9')));
+assert.equal(nodes(sourceFilterTree, 'View')[0].props.className, 'flex-row gap-2');
+console.log('PASS compact source chips remain in a horizontal row');

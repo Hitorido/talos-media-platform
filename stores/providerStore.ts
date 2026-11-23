@@ -39,10 +39,26 @@ function isConsumetId(value: string | undefined): boolean {
   return Boolean(value && CONSUMET_ID_PATTERN.test(value));
 }
 
+function getActiveProviderIds(): Set<string> {
+  initializeProviders();
+  return new Set(providerRegistry.list().map((provider) => provider.definition.id));
+}
+
 function mergeEnabledState(persisted?: Record<string, boolean>): Record<string, boolean> {
   initializeProviders();
   const defaults = getDefaultProviderEnabledMap();
-  return { ...defaults, ...persisted };
+  const validIds = getActiveProviderIds();
+  const merged: Record<string, boolean> = { ...defaults };
+
+  if (!persisted) return merged;
+
+  for (const [providerId, enabled] of Object.entries(persisted)) {
+    if (typeof enabled !== 'boolean') continue;
+    if (isConsumetId(providerId) || !validIds.has(providerId)) continue;
+    merged[providerId] = enabled;
+  }
+
+  return merged;
 }
 
 export const useProviderStore = create<ProviderStoreState>()(
@@ -116,13 +132,17 @@ export const useProviderStore = create<ProviderStoreState>()(
         const enabled: Record<string, boolean> = { ...saved?.enabled };
         const preferredByMediaType = { ...saved?.preferredByMediaType };
         const statusOverrides: Record<string, ProviderStatus> = { ...saved?.statusOverrides };
+        const activeIds = getActiveProviderIds();
 
         // Drop stale/removed Consumet entries so they never reappear in Sources.
-        for (const id of Object.keys(enabled)) if (isConsumetId(id)) delete enabled[id];
+        for (const id of Object.keys(enabled)) {
+          if (isConsumetId(id) || !activeIds.has(id)) delete enabled[id];
+        }
         for (const id of Object.keys(statusOverrides))
-          if (isConsumetId(id)) delete statusOverrides[id];
+          if (isConsumetId(id) || !activeIds.has(id)) delete statusOverrides[id];
         for (const [mediaType, providerId] of Object.entries(preferredByMediaType)) {
-          if (isConsumetId(providerId)) delete preferredByMediaType[mediaType];
+          if (isConsumetId(providerId) || !activeIds.has(providerId ?? ''))
+            delete preferredByMediaType[mediaType];
         }
 
         // One-time restoration only: an earlier build disabled backend-backed sources
@@ -142,18 +162,43 @@ export const useProviderStore = create<ProviderStoreState>()(
       },
       merge: (persisted, current) => {
         const saved = persisted as Partial<ProviderPreferences> | undefined;
+        const activeProviderIds = getActiveProviderIds();
+        const sanitizedEnabled = Object.fromEntries(
+          Object.entries({ ...current.enabled, ...saved?.enabled }).filter(
+            ([providerId, enabled]) =>
+              typeof enabled === 'boolean' &&
+              !isConsumetId(providerId) &&
+              activeProviderIds.has(providerId),
+          ),
+        );
+        const sanitizedPreferredByMediaType = Object.fromEntries(
+          Object.entries({ ...current.preferredByMediaType, ...saved?.preferredByMediaType }).filter(
+            ([mediaType, providerId]) => {
+              const value = providerId ?? '';
+              return (
+                typeof mediaType === 'string' &&
+                typeof value === 'string' &&
+                !isConsumetId(value) &&
+                activeProviderIds.has(value)
+              );
+            },
+          ),
+        );
+        const sanitizedStatusOverrides = Object.fromEntries(
+          Object.entries({ ...current.statusOverrides, ...saved?.statusOverrides }).filter(
+            ([providerId, status]) =>
+              typeof status === 'string' &&
+              !isConsumetId(providerId) &&
+              activeProviderIds.has(providerId),
+          ),
+        );
+
         return {
           ...current,
           ...saved,
-          enabled: mergeEnabledState(saved?.enabled),
-          preferredByMediaType: {
-            ...current.preferredByMediaType,
-            ...saved?.preferredByMediaType,
-          },
-          statusOverrides: {
-            ...current.statusOverrides,
-            ...saved?.statusOverrides,
-          },
+          enabled: mergeEnabledState(sanitizedEnabled),
+          preferredByMediaType: sanitizedPreferredByMediaType,
+          statusOverrides: sanitizedStatusOverrides,
         };
       },
     },

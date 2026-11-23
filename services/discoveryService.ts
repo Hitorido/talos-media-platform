@@ -18,13 +18,14 @@ export type DiscoveryItem = BaseContent & {
   chapterCount?: number;
   alternativeTitles?: string[];
 };
+export type DiscoveryMovieItem = Omit<DiscoveryItem, 'type'> & { type: 'movie' };
 export type DiscoverySection = {
   id: string;
   title: string;
-  items: DiscoveryItem[];
+  items: (DiscoveryItem | DiscoveryMovieItem)[];
   unavailable?: boolean;
 };
-const sections = [
+const feedSections = [
   ['popularManga', 'Popular'],
   ['recentManga', 'Newly Updated'],
   ['popularNovels', 'Popular'],
@@ -34,6 +35,14 @@ const sections = [
   ['genresManga', 'Discover'],
   ['genresNovels', 'Discover'],
   ['genresAnime', 'Discover'],
+  ['popular', 'Popular'],
+  ['recent', 'Newly Updated'],
+  ['discover', 'Discover'],
+];
+const sections = [
+  ['popular', 'Popular'],
+  ['recent', 'Newly Updated'],
+  ['discover', 'Discover'],
 ];
 export const emptyDiscovery = (): DiscoverySection[] =>
   sections.map(([id, title]) => ({ id, title, items: [] }));
@@ -56,10 +65,15 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
     clearTimeout(timer);
   }
 }
-function unique(items: DiscoveryItem[]) {
-  return [
-    ...new Map(items.map((item) => [item.providerId + ':' + item.sourceId, item])).values(),
-  ].slice(0, 12);
+function unique(items: (DiscoveryItem | DiscoveryMovieItem)[]) {
+  return [...new Map(items.map((item) => [item.providerId + ':' + item.sourceId, item])).values()];
+}
+function interleave(groups: (DiscoveryItem | DiscoveryMovieItem)[][]) {
+  const mixed: (DiscoveryItem | DiscoveryMovieItem)[] = [];
+  const longest = Math.max(0, ...groups.map((group) => group.length));
+  for (let index = 0; index < longest; index++)
+    for (const group of groups) if (group[index]) mixed.push(group[index]);
+  return unique(mixed).slice(0, 12);
 }
 const cache = new Map<string, { expires: number; value: DiscoverySection[] }>();
 const pending = new Map<string, Promise<DiscoverySection[]>>();
@@ -120,8 +134,12 @@ export function getDiscovery(
   if (hit && hit.expires > Date.now()) return Promise.resolve(hit.value);
   if (pending.has(key)) return pending.get(key)!;
   const operation = (async () => {
-    const output = emptyDiscovery();
-    const set = (id: string, items: DiscoveryItem[]) => {
+    const output: DiscoverySection[] = feedSections.map(([id, title]) => ({
+      id,
+      title,
+      items: [] as (DiscoveryItem | DiscoveryMovieItem)[],
+    }));
+    const set = (id: string, items: (DiscoveryItem | DiscoveryMovieItem)[]) => {
       const section = output.find((section) => section.id === id)!;
       section.items = unique(
         [...section.items, ...items].sort(
@@ -143,7 +161,7 @@ export function getDiscovery(
             params.set('limit', '12');
             params.append('includes[]', 'cover_art');
             params.set('order[' + order + ']', 'desc');
-            ['safe', 'suggestive', 'erotica', 'pornographic'].forEach(rating => {
+            ['safe', 'suggestive', 'erotica', 'pornographic'].forEach((rating) => {
               params.append('contentRating[]', rating);
             });
             params.append('availableTranslatedLanguage[]', 'en');
@@ -271,6 +289,41 @@ export function getDiscovery(
           );
         },
       });
+    for (const [section, feed] of [
+      ['popular', 'popular'],
+      ['discover', 'trending'],
+      ['recent', 'now_playing'],
+    ])
+      jobs.push({
+        providerId: 'tmdb-movies',
+        sections: [section],
+        run: async () => {
+          const data = await request<{
+            data: {
+              items: { id: string; title: string; coverUrl: string; genres: string[] }[];
+            };
+          }>(getApiBaseUrl() + '/api/content/catalog/movies?feed=' + feed);
+          set(
+            section,
+            data.data.items.map((item) => ({
+              id: encodeMediaRouteId('tmdb-movies', item.id),
+              sourceId: item.id,
+              providerId: 'tmdb-movies',
+              sourceName: 'TMDB',
+              title: item.title,
+              coverUrl: item.coverUrl,
+              type: 'movie',
+              genres: item.genres,
+              signal:
+                feed === 'popular'
+                  ? 'Popular'
+                  : feed === 'now_playing'
+                    ? 'Now playing'
+                    : 'Trending',
+            })),
+          );
+        },
+      });
     await settleProviderSearches(jobs, async (job) => {
       const start = Date.now();
       try {
@@ -288,10 +341,27 @@ export function getDiscovery(
           );
       }
     });
-    for (const section of output) if (section.items.length) section.unavailable = false;
+    const combined = sections.map(([id, title]) => {
+      const sourceIds =
+        id === 'popular'
+          ? ['popularManga', 'popularNovels', 'popularAnime', 'popular']
+          : id === 'recent'
+            ? ['recentManga', 'recentNovels', 'recentAnime']
+            : ['genresManga', 'genresNovels', 'genresAnime', 'discover'];
+      const sourceSections = sourceIds.map((sourceId) =>
+        output.find((item) => item.id === sourceId)!,
+      );
+      return {
+        id,
+        title,
+        items: interleave(sourceSections.map((sourceSection) => sourceSection.items)),
+        unavailable: sourceSections.every((sourceSection) => sourceSection.unavailable),
+      };
+    });
+    for (const section of combined) if (section.items.length) section.unavailable = false;
     if (cache.size >= 4) cache.delete(cache.keys().next().value!);
-    cache.set(key, { expires: Date.now() + 120000, value: output });
-    return output;
+    cache.set(key, { expires: Date.now() + 120000, value: combined });
+    return combined;
   })();
   pending.set(key, operation);
   void operation.then(

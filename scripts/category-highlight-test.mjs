@@ -33,6 +33,7 @@ const deps = {
     View: 'View',
     Pressable: 'Pressable',
     ScrollView: 'ScrollView',
+    Image: { prefetch: () => Promise.resolve(true) },
     Animated: {
       View: 'Animated',
       Value: class {
@@ -44,6 +45,7 @@ const deps = {
     PanResponder: { create: (callbacks) => ({ panHandlers: callbacks }) },
   },
   'expo-router': { useFocusEffect() {} },
+  'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
   'expo-video': {},
   '@/components/ui': { Text: 'Text' },
   '@/services/api/client': {},
@@ -76,7 +78,7 @@ new Function(
 const items = Array.from({ length: 12 }, (_, i) => ({
   id: String(i),
   title: `Title ${i}`,
-  coverUrl: '',
+  coverUrl: `https://images.invalid/${i}.jpg`,
 }));
 function render(list = items) {
   cursor = 0;
@@ -95,19 +97,40 @@ function nodes(tree) {
 }
 const dots = (tree) =>
   nodes(tree).filter((n) => n.props?.accessibilityLabel?.startsWith('Highlight '));
-const swipe = (tree, dx) =>
-  nodes(tree)
-    .find((n) => n.props?.onPanResponderRelease)
-    .props.onPanResponderRelease(null, { dx });
+const swipe = (tree, dx) => {
+  const handlers = nodes(tree).find((n) => n.props?.onPanResponderMove)?.props;
+  handlers.onPanResponderGrant();
+  handlers.onPanResponderMove(null, { dx });
+  handlers.onPanResponderRelease();
+};
 let tree = render();
 assert.equal(dots(tree).length, 10);
 assert.equal(dots(tree)[0].props.accessibilityState.selected, true);
-swipe(tree, -80);
+const cover = nodes(tree).find((node) => node.props?.source?.uri);
+assert.equal(cover.props.fadeDuration, 0, 'featured cover has no image fade');
+assert.equal(
+  cover.props.style.opacity,
+  undefined,
+  'cover opacity does not animate on index changes',
+);
+assert.equal(nodes(tree).filter((node) => node.type === 'LinearGradient').length, 2);
+assert.equal(dots(render(items.slice(0, 3))).length, 3);
 tree = render();
-assert.equal(dots(tree)[9].props.accessibilityState.selected, true);
-swipe(tree, 80);
+swipe(tree, -120);
+tree = render();
+assert.equal(dots(tree)[1].props.accessibilityState.selected, true);
+swipe(tree, 120);
 tree = render();
 assert.equal(dots(tree)[0].props.accessibilityState.selected, true);
+swipe(tree, 120);
+tree = render();
+assert.equal(dots(tree)[0].props.accessibilityState.selected, true, 'first item does not wrap');
+for (let index = 0; index < 12; index++) swipe((tree = render()), -120);
+tree = render();
+assert.equal(dots(tree)[9].props.accessibilityState.selected, true);
+swipe(tree, -120);
+tree = render();
+assert.equal(dots(tree)[9].props.accessibilityState.selected, true, 'last item does not wrap');
 dots(tree)[4].props.onPress();
 tree = render();
 assert.equal(dots(tree)[4].props.accessibilityState.selected, true);
@@ -115,6 +138,5 @@ const card = nodes(tree).find((n) => n.props?.accessibilityLabel?.startsWith('Op
 card.props.onPressIn();
 card.props.onPress();
 assert.equal(opened.length, 1);
-assert.equal(dots(render(items.slice(0, 3))).length, 3);
 assert.equal(render([]), null);
-console.log('Highlight ten-title cap, bidirectional wrap, dots, tap and sparse feeds PASS');
+console.log('Highlight ten-title cap, bounded swipes, dots, tap and sparse feeds PASS');

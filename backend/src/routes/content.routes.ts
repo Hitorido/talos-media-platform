@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { imageProxy, videoProxy } from '../media/proxy.js';
 import { animeParadisePlaylist } from '../providers/animeparadise/playlist.js';
 import { demonicScansImage } from '../providers/demonicscans/image.js';
+import { kotatsuImageHandler, kotatsuSourcesHandler } from '../providers/kotatsu/routes.js';
 import { mangaPillImage } from '../providers/mangapill/image.js';
 import { mangaTownImage } from '../providers/mangatown/image.js';
 import { narouDiscovery } from '../providers/narou/discovery.js';
@@ -58,6 +59,11 @@ contentRouter.get(
 contentRouter.get('/mangapill/image', asyncHandler(mangaPillImage));
 contentRouter.get('/mangatown/image', asyncHandler(mangaTownImage));
 contentRouter.get('/demonicscans/image', asyncHandler(demonicScansImage));
+
+// Kotatsu parser service routes
+// Image bytes are fetched server-side; the frontend never contacts the Kotlin service.
+contentRouter.get('/kotatsu/sources', asyncHandler(kotatsuSourcesHandler));
+contentRouter.get('/kotatsu/image', asyncHandler(kotatsuImageHandler));
 
 contentRouter.get(
   '/search',

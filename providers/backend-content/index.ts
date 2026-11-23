@@ -1,15 +1,15 @@
-import { withNativeNovel } from './directNovel';
-import { directComicAdapter, withDirectComicFallback } from './directComic';
 import { getApiBaseUrl } from '@/lib/apiConfig';
+import { directComicAdapter, withDirectComicFallback } from './directComic';
+import { withNativeNovel } from './directNovel';
 // Backend-backed providers share the Render gateway; route through the wake/retry
 // wrapper so a cold start is retried once instead of looking like a dead source.
-import { apiRequestWithWake as apiRequest } from '@/services/api/client';
 import type { MediaProvider } from '@/providers/types';
+import { apiRequestWithWake as apiRequest } from '@/services/api/client';
 import {
-  encodeMediaRouteId,
-  type NormalizedMedia,
-  type NormalizedPage,
-  type ProviderMediaType,
+    encodeMediaRouteId,
+    type NormalizedMedia,
+    type NormalizedPage,
+    type ProviderMediaType,
 } from '@/types/provider';
 
 /** Bridge the existing gateway models into the existing reader; no source-specific UI. */
@@ -28,6 +28,23 @@ export function backendComicProvider(id: string, name: string): MediaProvider {
     }
     if (id === 'mangatown' && url.startsWith('/api/content/mangatown/image?'))
       return getApiBaseUrl() + url;
+    if (id === 'kotatsu' && url.startsWith('/api/content/kotatsu/image?'))
+      return getApiBaseUrl() + url;
+    if (id === 'demonicscans' && url.startsWith('https://mangareadon.org/'))
+      return (
+        getApiBaseUrl() +
+        '/api/content/demonicscans/image?url=' +
+        encodeURIComponent(url)
+      );
+    if (id === 'gdscans' && url.startsWith('https://gdscans.com/wp-content/uploads/')) {
+      const image = new URL(url);
+      if (image.origin !== 'https://gdscans.com') throw new Error('Unexpected GdScans image host.');
+      return (
+        getApiBaseUrl() +
+        '/api/content/proxy/gdscans/image?path=' +
+        encodeURIComponent(image.pathname)
+      );
+    }
     if (id !== 'mangapill' || !url) return url;
     const parsed = new URL(url);
     if (parsed.origin !== 'https://cdn.readdetectiveconan.com')
@@ -74,9 +91,10 @@ export function backendComicProvider(id: string, name: string): MediaProvider {
               coverUrl?: string;
               status?: string;
               mediaType: ProviderMediaType;
+              genres?: string[];
             }[];
           }>(
-            `/api/content/search?providerId=${id}&mediaType=${type}&q=${encodeURIComponent(query)}`,
+            `/api/content/search?providerId=${id}&mediaType=${type}&q=${encodeURIComponent(query)}${query.trim() ? '' : '&browse=1'}`,
             {
               signal: context.signal,
             },
@@ -95,7 +113,7 @@ export function backendComicProvider(id: string, name: string): MediaProvider {
         comicFormat: (['manhwa', 'manhua'].includes(item.mediaType) ? item.mediaType : 'manga') as
           'manga' | 'manhwa' | 'manhua',
         subtitle: name,
-        tags: [name],
+        tags: [name, ...(item.genres ?? [])],
       }));
     },
     async getDetails(ref) {
@@ -203,6 +221,7 @@ export function backendNovelProvider(id: string, name: string): MediaProvider {
           coverUrl?: string;
           status?: string;
           chapterCount?: number;
+          genres?: string[];
         }[],
       ) =>
         items.slice(0, context.limit ?? 12).map((x) => ({
@@ -220,7 +239,7 @@ export function backendNovelProvider(id: string, name: string): MediaProvider {
             : undefined,
           chapterCount: x.chapterCount,
           subtitle: name,
-          tags: [name],
+          tags: [name, ...(x.genres ?? [])],
         }));
 
       // If this provider supports direct client access, try direct first, then backend
@@ -252,10 +271,12 @@ export function backendNovelProvider(id: string, name: string): MediaProvider {
             coverUrl?: string;
             status?: string;
             chapterCount?: number;
+            genres?: string[];
           }[];
-        }>(`/api/content/search?mediaType=novel&providerId=${id}&q=${encodeURIComponent(query)}`, {
-          signal: context.signal,
-        });
+        }>(
+          `/api/content/search?mediaType=novel&providerId=${id}&q=${encodeURIComponent(query)}${query.trim() ? '' : '&browse=1'}`,
+          { signal: context.signal },
+        );
         return mapResults(data.results);
       } catch (err) {
         // If backend fails (e.g. Render 403) and direct origin exists, retry direct

@@ -1,20 +1,26 @@
+import { Text } from '@/components/ui';
+import { PopPressable as Pressable } from '@/components/ui/PopPressable';
+import { useMediaCover } from '@/hooks/useMediaCover';
+import { animeDetailsHref, mangaDetailsHref, novelDetailsHref } from '@/lib/routes';
+import {
+    getDiscovery,
+    type DiscoveryItem,
+    type DiscoveryMovieItem,
+} from '@/services/discoveryService';
 import { searchTitleKey } from '@/services/searchGrouping';
+import { useProviderStore } from '@/stores/providerStore';
+import type { SearchFilter, SearchResult } from '@/types/search';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, View } from 'react-native';
-import { PopPressable as Pressable } from '@/components/ui/PopPressable';
-import { useRouter } from 'expo-router';
-import { Text } from '@/components/ui';
-import { getDiscovery, type DiscoveryItem } from '@/services/discoveryService';
-import { useProviderStore } from '@/stores/providerStore';
-import { animeDetailsHref, mangaDetailsHref, novelDetailsHref } from '@/lib/routes';
-import type { SearchFilter, SearchResult } from '@/types/search';
-import { useMediaCover } from '@/hooks/useMediaCover';
 
 export function selectSearchSuggestions(
-  items: DiscoveryItem[],
+  items: (DiscoveryItem | DiscoveryMovieItem)[],
   results: SearchResult[],
   filter: SearchFilter,
   query: string,
+  sourceId?: string | null,
+  genre?: string,
 ) {
   const accepts = (item: DiscoveryItem | SearchResult) =>
     filter === 'all' ||
@@ -22,27 +28,37 @@ export function selectSearchSuggestions(
     (filter === 'novel' && item.type === 'novel') ||
     (item.type === 'manga' && (item.comicFormat ?? 'manga') === filter);
   const resultTitles = new Set(query.trim() ? results.map(searchTitleKey) : []);
-  const pool = items.filter((item) => accepts(item) && !resultTitles.has(searchTitleKey(item)));
+  const pool = items.filter(
+    (item): item is DiscoveryItem =>
+      item.type !== 'movie' &&
+      accepts(item) &&
+      (!sourceId || item.providerId === sourceId) &&
+      (!genre || genre === 'All genres' || (item.genres ?? []).includes(genre)) &&
+      !resultTitles.has(searchTitleKey(item)),
+  );
   return [...new Map(pool.map((item) => [searchTitleKey(item), item])).values()].slice(0, 6);
 }
 export function SearchSuggestions({
   filter,
   query,
   results,
+  sourceId,
+  genre,
 }: {
   filter: SearchFilter;
   query: string;
   results: SearchResult[];
+  sourceId?: string | null;
+  genre?: string;
 }) {
   const enabled = useProviderStore((s) => s.enabled),
     router = useRouter();
-  const [items, setItems] = useState<DiscoveryItem[]>([]);
+  const [items, setItems] = useState<(DiscoveryItem | DiscoveryMovieItem)[]>([]);
   useEffect(() => {
     let current = true;
     getDiscovery(enabled).then(
       (sections) => {
-        if (current)
-          setItems(sections.filter((s) => s.id.startsWith('trending')).flatMap((s) => s.items));
+        if (current) setItems(sections.flatMap((section) => section.items));
       },
       () => {
         if (current) setItems([]);
@@ -52,9 +68,14 @@ export function SearchSuggestions({
       current = false;
     };
   }, [enabled]);
-  const suggestions = selectSearchSuggestions(items, results, filter, query).filter(
-    (item) => enabled[item.providerId],
-  );
+  const suggestions = selectSearchSuggestions(
+    items,
+    results,
+    filter,
+    query,
+    sourceId,
+    genre,
+  ).filter((item) => enabled[item.providerId]);
   return (
     <View className="gap-2">
       <Text variant="caption" tone="muted">
@@ -125,6 +146,7 @@ function SuggestionCard({
               manhwa: 'Manhwa',
               manhua: 'Manhua',
               novel: 'Novel',
+              movie: 'Movie',
             }[item.type === 'manga' ? (item.comicFormat ?? 'manga') : item.type]
           }
         </Text>

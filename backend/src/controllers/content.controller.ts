@@ -42,12 +42,14 @@ export const contentController = {
         typeof req.query.preferredProviderId === 'string'
           ? req.query.preferredProviderId
           : undefined;
+      const browse = req.query.browse === '1';
 
       const result = await contentGateway.search({
         mediaType,
         query,
         providerId,
         preferredProviderId,
+        browse,
       });
 
       res.json({

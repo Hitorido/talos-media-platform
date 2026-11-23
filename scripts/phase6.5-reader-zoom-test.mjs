@@ -105,6 +105,7 @@ const Gesture = {
 };
 
 const { useReaderZoom } = loadProviderTs('components/manga/useReaderZoom.ts', {
+  'react-native': { Platform: { OS: 'android' } },
   react: {
     useEffect: (fn) => {
       fn();

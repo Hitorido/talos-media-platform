@@ -1,3 +1,4 @@
+import { kotatsuAdapter } from './kotatsu/adapter.js';
 import { animeXinAdapter } from './animexin/adapter.js';
 import { ao3Adapter } from './ao3/adapter.js';
 import { asuraScansAdapter } from './asurascans/adapter.js';
@@ -76,6 +77,7 @@ export function initializeBackendProviders(): void {
   registerProvider(comiclandAdapter);
   registerProvider(omegaScansAdapter);
   registerProvider(toonilyAdapter);
+  registerProvider(kotatsuAdapter);
 
   initialized = true;
 }

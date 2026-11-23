@@ -5,6 +5,7 @@ import { backendAnimeProvider } from '@/providers/backend-content/anime';
 import { builtinMockProvider } from '@/providers/builtin-mock';
 import { jikanAnimeProvider } from '@/providers/jikan';
 import { kitsuAnimeProvider } from '@/providers/kitsu';
+import { kotatsuProvider } from '@/providers/kotatsu';
 import { mangaDexProvider } from '@/providers/mangadex';
 import { narouProvider } from '@/providers/narou';
 import { novelBackendProvider } from '@/providers/novel-backend';
@@ -118,6 +119,9 @@ export function initializeProviders(): void {
   registerComic('comicland', 'Comicland');
   registerComic('omegascans', 'OmegaScans');
   registerComic('toonily', 'Toonily');
+
+  // Kotatsu JVM parser service (1,400+ sources via private Kotlin service)
+  providerRegistry.register(kotatsuProvider());
 
   providerRegistry.register(kitsuAnimeProvider);
   providerRegistry.register(aniListAnimeProvider);

@@ -1,7 +1,6 @@
-import { useMediaCover } from '@/hooks/useMediaCover';
-import { Ionicons } from '@expo/vector-icons';
-import { Image, View } from 'react-native';
 import { PopPressable as Pressable } from '@/components/ui/PopPressable';
+import { useMediaCover } from '@/hooks/useMediaCover';
+import { Image, View } from 'react-native';
 
 import { ProgressBar } from '@/components/home/ProgressBar';
 import { Text } from '@/components/ui';
@@ -50,9 +49,8 @@ export function ContinueWatchingCard({
           accessibilityRole="button"
           accessibilityLabel="Continue from saved position"
           onPress={onContinue}
-          className="mt-2 flex-row items-center gap-2 self-start rounded-full bg-primary-600 px-3 py-2"
+          className="mt-2 self-start rounded-full bg-primary-600 px-3 py-2"
         >
-          <Ionicons name="eye-outline" size={16} color="white" />
           <Text className="text-xs font-semibold text-white">Continue</Text>
         </Pressable>
       ) : null}

@@ -1,29 +1,28 @@
-import { getProviderDisplayName } from '@/services/contentService';
-import { downloadTitleKey } from '@/services/downloadGroups';
-import { SwipeableRow } from '@/components/ui/SwipeableRow';
-import { deleteDownload } from '@/services/downloadService';
-import { SavedChapterPager } from './SavedChapterPager';
-import { useDownloadStore } from '@/stores/downloadStore';
 import { Badge } from '@/components/ui/Badge';
 import { PopPressable as Pressable } from '@/components/ui/PopPressable';
+import { SwipeableRow } from '@/components/ui/SwipeableRow';
 import { Text } from '@/components/ui/Text';
 import {
-  animeDetailsHref,
-  animeWatchHref,
-  mangaDetailsHref,
-  mangaReadHref,
-  novelDetailsHref,
-  novelReadHref,
+    animeDetailsHref,
+    animeWatchHref,
+    mangaDetailsHref,
+    mangaReadHref,
+    novelDetailsHref,
+    novelReadHref,
 } from '@/lib/routes';
+import { getProviderDisplayName } from '@/services/contentService';
 import type { DownloadGroup } from '@/services/downloadGroups';
+import { downloadTitleKey } from '@/services/downloadGroups';
+import { deleteDownload } from '@/services/downloadService';
 import { useAnimeProgressStore } from '@/stores/animeProgressStore';
+import { useDownloadStore } from '@/stores/downloadStore';
 import { useMangaProgressStore } from '@/stores/mangaProgressStore';
 import { useNovelProgressStore } from '@/stores/novelProgressStore';
 import type { DownloadItem } from '@/types/download';
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Image, View, Modal, FlatList } from 'react-native';
+import { FlatList, Image, Modal, View } from 'react-native';
+import { SavedChapterPager } from './SavedChapterPager';
 
 export function DownloadTitleCard({
   group,
@@ -180,12 +179,11 @@ export function DownloadTitleCard({
             accessibilityLabel="Show downloaded chapters or episodes"
             accessibilityState={{ expanded }}
             style={poster ? { height: 36 } : undefined}
-            className="flex-row items-center justify-center gap-1 rounded-xl bg-primary-100 px-1 py-1 dark:bg-primary-950"
+            className="rounded-xl bg-primary-100 px-2 py-1 dark:bg-primary-950"
           >
             <Text variant="caption" numberOfLines={1} style={{ flexShrink: 1, fontSize: 10 }}>
-              Saved {first.mediaType === 'anime' ? 'episodes' : 'chapters'}
+              {resume ? `Continue: ${unitLabel(resume)}` : 'Saved'}
             </Text>
-            <Ionicons name="list-outline" size={14} color="#8b5cf6" />
           </Pressable>
         </View>
       </SwipeableRow>

@@ -23,7 +23,7 @@ export async function tmdbCatalog(req: Request, res: Response) {
     );
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
   const feed = req.query.feed || 'trending';
-  if (!['trending', 'popular', 'top_rated'].includes(String(feed)))
+  if (!['trending', 'popular', 'top_rated', 'now_playing'].includes(String(feed)))
     throw new ProviderGatewayError('Invalid feed.', 400);
   const key = `${kind}:${feed}:${query}`;
   const hit = cache.get(key);

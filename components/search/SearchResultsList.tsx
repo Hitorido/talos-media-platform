@@ -23,6 +23,7 @@ export function SearchResultsList({ results, query, onResultPress }: SearchResul
   const columns = Math.max(3, Math.min(8, Math.floor(availableWidth / 165)));
   const [counts, setCounts] = useState<Record<string, number>>({});
   useEffect(() => {
+    if (!query.trim()) return;
     const controller = new AbortController();
     for (const item of results) {
       if (item.type === 'anime' || item.chapterCount !== undefined) continue;
@@ -37,7 +38,7 @@ export function SearchResultsList({ results, query, onResultPress }: SearchResul
       );
     }
     return () => controller.abort();
-  }, [results]);
+  }, [results, query]);
   const sortedResults = useMemo(
     () =>
       [...results].sort((a, b) => {

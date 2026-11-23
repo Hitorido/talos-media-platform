@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: talos-kotatsu-parser
+    runtime: docker
+    branch: main
+    region: oregon
+    plan: 1c-2g
+    rootDir: kotatsu-service
+    dockerfilePath: Dockerfile
+    dockerContext: .
+    autoDeployTrigger: off
+    healthCheckPath: /health
+    maxShutdownDelaySeconds: 30
+    buildFilter:
+      paths:
+        - kotatsu-service/**
+    envVars:
+      - key: PORT
+        value: '10000'
+      - key: KOTATSU_INTERNAL_TOKEN
+        generateValue: true

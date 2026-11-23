@@ -18,7 +18,7 @@ type ContentPosterCardProps = {
   chapterCount?: number;
   title: string;
   coverUrl: string;
-  type: ContentType;
+  type: ContentType | 'movie';
   subtitle?: string;
   meta?: string;
   alternativeTitles?: string[];
@@ -28,16 +28,18 @@ type ContentPosterCardProps = {
   isMature?: boolean;
 };
 
-const badgeVariantMap: Record<ContentType, 'anime' | 'manga' | 'novel'> = {
+const badgeVariantMap: Record<ContentType | 'movie', 'anime' | 'manga' | 'novel' | 'primary'> = {
   anime: 'anime',
   manga: 'manga',
   novel: 'novel',
+  movie: 'primary',
 };
 
-const badgeLabelMap: Record<ContentType, string> = {
+const badgeLabelMap: Record<ContentType | 'movie', string> = {
   anime: 'Anime',
   manga: 'Manga',
   novel: 'Novel',
+  movie: 'Movie',
 };
 
 export function ContentPosterCard({
@@ -60,7 +62,12 @@ export function ContentPosterCard({
   const displayCover = useMediaCover(routeId, coverUrl);
   const typeLabel = badgeLabelMap[type];
   const [focused, setFocused] = useState(false);
-  const [cardLayout, setCardLayout] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [cardLayout, setCardLayout] = useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const scale = useRef(new Animated.Value(1)).current;
   const { width: screenWidth } = useWindowDimensions();
 
@@ -145,7 +152,7 @@ export function ContentPosterCard({
             {subtitle}
           </Text>
         ) : null}
-        {routeId ? (
+        {routeId && type !== 'movie' ? (
           <MediaCount
             routeId={routeId}
             type={type}

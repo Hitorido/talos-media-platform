@@ -1,11 +1,11 @@
-import { directAnimeAdapter, withDirectAnimeFallback } from './directAnime';
-import { apiRequestWithWake as apiRequest } from '@/services/api/client';
 import type { MediaProvider } from '@/providers/types';
+import { apiRequestWithWake as apiRequest } from '@/services/api/client';
 import {
-  encodeMediaRouteId,
-  type NormalizedMedia,
-  type NormalizedPlaybackSource,
+    encodeMediaRouteId,
+    type NormalizedMedia,
+    type NormalizedPlaybackSource,
 } from '@/types/provider';
+import { directAnimeAdapter, withDirectAnimeFallback } from './directAnime';
 
 /** Anime gateway bridge; metadata cards stay in AniList while playback resolves here. */
 export function backendAnimeProvider(
@@ -54,7 +54,7 @@ export function backendAnimeProvider(
       const data = await request<{
         results: { sourceId: string; title: string; coverUrl?: string }[];
       }>(
-        `/api/content/search?providerId=${id}&mediaType=anime&q=${encodeURIComponent(query)}`,
+        `/api/content/search?providerId=${id}&mediaType=anime&q=${encodeURIComponent(query)}${query.trim() ? '' : '&browse=1'}`,
         direct ? async () => ({ results: await direct.search!(query) }) : undefined,
         context.signal,
       );

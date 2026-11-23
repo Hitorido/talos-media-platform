@@ -1,26 +1,26 @@
-import { groupTitleItems, titleKey } from '@/services/titleGroups';
-import { useSourcePicker } from '@/hooks/useSourcePicker';
 import { PopPressable as Pressable } from '@/components/ui/PopPressable';
+import { useSourcePicker } from '@/hooks/useSourcePicker';
+import { groupTitleItems, titleKey } from '@/services/titleGroups';
 import { appAlert as Alert } from '@/stores/dialogStore';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import {
-  ContentPosterCard,
-  ContinueReadingCard,
-  ContinueWatchingCard,
-  HomeHeader,
-  HorizontalSection,
+    ContentPosterCard,
+    ContinueReadingCard,
+    ContinueWatchingCard,
+    HomeHeader,
+    HorizontalSection,
 } from '@/components/home';
 import { Screen, Text } from '@/components/ui';
 import {
-  animeDetailsHref,
-  animeWatchHref,
-  mangaDetailsHref,
-  mangaReadHref,
-  novelDetailsHref,
-  novelReadHref,
+    animeDetailsHref,
+    animeWatchHref,
+    mangaDetailsHref,
+    mangaReadHref,
+    novelDetailsHref,
+    novelReadHref,
 } from '@/lib/routes';
 import { emptyDiscovery, getDiscovery } from '@/services/discoveryService';
 import { useAnimeProgressStore, useContinueWatching } from '@/stores/animeProgressStore';
@@ -374,14 +374,14 @@ export default function HomeScreen() {
       {discovery.map((section) => (
         <HorizontalSection key={section.id} title={section.title}>
           {section.items
-            .filter((item) => enabled[item.providerId])
+            .filter((item) => item.providerId === 'tmdb-movies' || enabled[item.providerId])
             .map((item) => (
               <ContentPosterCard
                 key={item.id}
                 title={item.title}
                 coverUrl={item.coverUrl}
                 type={item.type}
-                routeId={item.id}
+                routeId={item.type === 'movie' ? undefined : item.id}
                 episodeCount={item.episodeCount}
                 chapterCount={item.chapterCount}
                 sourceName={item.sourceName}
@@ -390,11 +390,17 @@ export default function HomeScreen() {
                 onPress={() => {
                   if (item.type === 'anime') router.push(animeDetailsHref(item.id));
                   else if (item.type === 'novel') router.push(novelDetailsHref(item.id));
+                  else if (item.type === 'movie')
+                    router.push(
+                      `/playback?mediaType=movie&tmdbId=${encodeURIComponent(item.sourceId)}&normalizedTitle=${encodeURIComponent(item.title)}`,
+                    );
                   else router.push(mangaDetailsHref(item.id));
                 }}
               />
             ))}
-          {!section.items.some((item) => enabled[item.providerId]) && (
+          {!section.items.some(
+            (item) => item.providerId === 'tmdb-movies' || enabled[item.providerId],
+          ) && (
             <Text variant="caption" tone="muted" className="px-4">
               {loadingDiscovery
                 ? 'Loading…'

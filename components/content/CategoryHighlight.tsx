@@ -1,10 +1,11 @@
 import { Text } from '@/components/ui';
 import { apiRequest } from '@/services/api/client';
 import { getMediaEpisodes, resolveAnimePlayback } from '@/services/contentService';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, View } from 'react-native';
+import { Animated, Image, PanResponder, Pressable, View } from 'react-native';
 export type BrowseItem = {
   id: string;
   title: string;
@@ -68,20 +69,22 @@ export function CategoryHighlight({
   }, [items, seed]);
   const count = highlights.length;
   const item = highlights[currentIndex];
+  useEffect(() => {
+    setCurrentIndex((index) => Math.max(0, Math.min(index, count - 1)));
+  }, [count]);
   const [indicator] = useState(() => new Animated.Value(0));
   const [drag] = useState(() => new Animated.Value(0));
-  const [coverOpacity] = useState(() => new Animated.Value(1));
   const swiped = useRef(false);
   const directionChanged = useRef(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Reset auto-scroll timer on manual swipe
   const resetTimer = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
+    if (!focused || count < 2) return;
     timerRef.current = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % count);
+      setCurrentIndex((prev) => Math.min(prev + 1, count - 1));
     }, 10000);
-  }, [count]);
+  }, [count, focused]);
 
   useEffect(() => {
     if (focused && count >= 2) {
@@ -92,7 +95,6 @@ export function CategoryHighlight({
     }
   }, [focused, count, resetTimer]);
 
-  // Reset timer when user manually changes index
   useEffect(() => {
     resetTimer();
   }, [currentIndex, resetTimer]);
@@ -107,20 +109,13 @@ export function CategoryHighlight({
     return () => animation.stop();
   }, [currentIndex, indicator]);
 
-  // Animate cover transition
   useEffect(() => {
-    coverOpacity.setValue(0);
-    Animated.timing(coverOpacity, {
-      toValue: 1,
-      duration: 500,
-      useNativeDriver: true,
-    }).start();
-  }, [currentIndex, coverOpacity]);
+    const covers = highlights.map((entry) => entry.coverUrl).filter(Boolean);
+    void Promise.allSettled(covers.map((uri) => Image.prefetch(uri)));
+  }, [highlights]);
 
   const pan = useMemo(
     () =>
-      // PanResponder registers callbacks; ref access occurs only during gestures.
-      // eslint-disable-next-line react-hooks/refs
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) =>
           Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
@@ -135,11 +130,11 @@ export function CategoryHighlight({
           const sensitivity = 100;
           if (!directionChanged.current) {
             if (dx > sensitivity) {
-              setCurrentIndex((prev) => (prev + 1) % count);
+              setCurrentIndex((prev) => Math.max(prev - 1, 0));
               directionChanged.current = true;
               drag.setValue(0);
             } else if (dx < -sensitivity) {
-              setCurrentIndex((prev) => (prev - 1 + count) % count);
+              setCurrentIndex((prev) => Math.min(prev + 1, count - 1));
               directionChanged.current = true;
               drag.setValue(0);
             }
@@ -201,10 +196,7 @@ export function CategoryHighlight({
   }, [item, video, category, focused]);
   if (!item) return null;
   return (
-    <View
-      className="gap-3 rounded-2xl overflow-hidden"
-      style={{ height: 320 }}
-    >
+    <View className="gap-3 overflow-hidden rounded-2xl" style={{ height: 320 }}>
       <Animated.View {...pan.panHandlers} style={{ flex: 1, transform: [{ translateX: drag }] }}>
         <Pressable
           accessibilityRole="button"
@@ -218,45 +210,31 @@ export function CategoryHighlight({
           style={{ flex: 1 }}
         >
           {item.coverUrl ? (
-            <Animated.Image
+            <Image
               source={{ uri: item.coverUrl }}
-              style={{ width: '100%', height: '100%', opacity: coverOpacity }}
+              fadeDuration={0}
+              style={{ width: '100%', height: '100%' }}
               resizeMode="cover"
             />
           ) : (
             <View style={{ flex: 1, backgroundColor: '#737373' }} />
           )}
-          <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'transparent',
-            }}
-          >
-            <View
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                backgroundColor: 'rgba(0,0,0,0.7)',
-              }}
-            />
-            <View
-              style={{
-                position: 'absolute',
-                top: '30%',
-                left: '10%',
-                right: '10%',
-                bottom: '30%',
-                backgroundColor: 'rgba(0,0,0,0.3)',
-              }}
-            />
-          </View>
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(0,0,0,0.68)', 'rgba(0,0,0,0.08)', 'rgba(0,0,0,0.68)']}
+            locations={[0, 0.5, 1]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: 'absolute', inset: 0 }}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(0,0,0,0.58)', 'rgba(0,0,0,0.04)', 'rgba(0,0,0,0.58)']}
+            locations={[0, 0.5, 1]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={{ position: 'absolute', inset: 0 }}
+          />
           <View
             style={{
               position: 'absolute',
