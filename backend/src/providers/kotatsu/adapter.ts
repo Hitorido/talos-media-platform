@@ -72,16 +72,25 @@ async function kotatsuGet<T>(path: string, timeoutMs = 20_000): Promise<T> {
 async function kotatsuPost<T>(path: string, body: unknown, timeoutMs = 30_000): Promise<T> {
   const { baseUrl, token } = getConfig();
   const url = `${baseUrl}${path}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-    redirect: 'error',
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err: unknown) {
+    const name = (err as Error)?.name;
+    if (name === 'AbortError' || name === 'TimeoutError') {
+      throw new ProviderGatewayError('Kotatsu service request timed out.', 504, 'TIMEOUT');
+    }
+    throw new ProviderGatewayError('Could not reach Kotatsu parser service.', 503, 'SERVICE_UNAVAILABLE');
+  }
   return handleResponse<T>(res);
 }
 
@@ -145,6 +154,7 @@ type KotatsuSearchItem = {
   contentType: string;
   contentRating: string | null;
   status: string | null;
+  stableId: number; // Parser's internal stable manga ID
 };
 
 type KotatsuChapter = {
@@ -226,6 +236,10 @@ export const kotatsuAdapter: ContentProviderAdapter = {
       description: item.description ?? undefined,
       genres: item.genres,
       status: normalizeStatus(item.status),
+      kotatsuSourceId,
+      stableId: item.id,
+      kotatsuUrl: item.url,
+      kotatsuPublicUrl: item.publicUrl || undefined,
     }));
   },
 
@@ -248,6 +262,10 @@ export const kotatsuAdapter: ContentProviderAdapter = {
       genres: m.genres,
       status: normalizeStatus(m.status),
       author: m.authors[0],
+      kotatsuSourceId,
+      stableId: m.id,
+      kotatsuUrl: m.url,
+      kotatsuPublicUrl: m.publicUrl || undefined,
     };
   },
 
@@ -338,6 +356,101 @@ export async function fetchKotatsuImage(
 export async function listKotatsuSources(): Promise<KotatsuSource[]> {
   const data = await kotatsuGet<{ sources: KotatsuSource[] }>('/v1/sources', 30_000);
   return data.sources ?? [];
+}
+
+/**
+ * Resolve a manga by its stable ID and original URL.
+ * Used to recover manga details and chapters after reference expiration or service restart.
+ */
+export async function resolveKotatsuManga(params: {
+  sourceId: string;
+  stableId: number;
+  url: string;
+  publicUrl?: string;
+  title?: string;
+}): Promise<{
+  sourceId: string;
+  reference: string;
+  stableId: number;
+  url: string;
+  publicUrl: string;
+  title: string;
+  coverUrl?: string;
+  description?: string;
+  genres: string[];
+  status?: string;
+  author?: string;
+  chapters: {
+    id: string;
+    providerId: string;
+    mediaId: string;
+    title: string;
+    chapterNumber: number;
+    volumeNumber?: number;
+    releaseDate?: string;
+    language: string;
+  }[];
+}> {
+  const kotatsuSourceId = params.sourceId?.trim() ?? '';
+  if (!KOTATSU_SOURCE_RE.test(kotatsuSourceId)) {
+    throw new ProviderGatewayError('Invalid Kotatsu source id.', 400, 'INVALID_SOURCE_ID');
+  }
+  if (!Number.isSafeInteger(params.stableId) || params.stableId === 0) {
+    throw new ProviderGatewayError('Invalid stable manga id.', 400, 'INVALID_STABLE_ID');
+  }
+  const normalizedUrl = typeof params.url === 'string' ? params.url.trim() : '';
+  if (!normalizedUrl || normalizedUrl.length > 2048) {
+    throw new ProviderGatewayError('Invalid manga url.', 400, 'INVALID_URL');
+  }
+
+  const payload: {
+    sourceId: string;
+    stableId: number;
+    url: string;
+    publicUrl?: string;
+    title?: string;
+  } = {
+    sourceId: kotatsuSourceId,
+    stableId: params.stableId,
+    url: normalizedUrl,
+  };
+  if (typeof params.publicUrl === 'string' && params.publicUrl.trim()) {
+    payload.publicUrl = params.publicUrl.trim();
+  }
+  if (typeof params.title === 'string' && params.title.trim()) {
+    payload.title = params.title.trim();
+  }
+
+  const data = await kotatsuPost<{ manga: KotatsuSearchItem; chapters: KotatsuChapter[] }>(
+    '/v1/resolve',
+    payload,
+  );
+
+  const m = data.manga;
+  const refreshedId = encodeKotatsuId(kotatsuSourceId, m.reference);
+  return {
+    sourceId: refreshedId,
+    reference: m.reference,
+    stableId: m.id,
+    url: m.url,
+    publicUrl: m.publicUrl,
+    title: m.title,
+    coverUrl: m.largeCoverUrl ?? m.coverUrl ?? undefined,
+    description: m.description ?? undefined,
+    genres: m.genres ?? [],
+    status: normalizeStatus(m.status),
+    author: m.authors?.[0],
+    chapters: (data.chapters ?? []).map((c) => ({
+      id: encodeKotatsuId(kotatsuSourceId, c.reference),
+      providerId: KOTATSU_PROVIDER_ID,
+      mediaId: refreshedId,
+      title: c.title || `Chapter ${c.number}`,
+      chapterNumber: c.number,
+      volumeNumber: c.volume > 0 ? c.volume : undefined,
+      releaseDate: c.uploadDate > 0 ? new Date(c.uploadDate).toISOString() : undefined,
+      language: 'en',
+    })),
+  };
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

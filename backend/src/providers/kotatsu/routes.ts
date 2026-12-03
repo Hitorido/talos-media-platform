@@ -9,8 +9,8 @@
  */
 
 import type { Request, Response } from 'express';
-import { fetchKotatsuImage, listKotatsuSources } from './adapter.js';
 import { ProviderGatewayError } from '../types.js';
+import { fetchKotatsuImage, listKotatsuSources, resolveKotatsuManga } from './adapter.js';
 
 export async function kotatsuImageHandler(req: Request, res: Response): Promise<void> {
   const ref = typeof req.query.ref === 'string' ? req.query.ref.trim() : '';
@@ -53,6 +53,39 @@ export async function kotatsuSourcesHandler(_req: Request, res: Response): Promi
       res.status(err.statusCode).json({ success: false, error: err.message, code: err.code });
     } else {
       res.status(502).json({ success: false, error: 'Could not retrieve Kotatsu sources.' });
+    }
+  }
+}
+
+export async function kotatsuResolveHandler(req: Request, res: Response): Promise<void> {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const sourceId = typeof body.sourceId === 'string' ? body.sourceId.trim() : '';
+  const stableId = typeof body.stableId === 'number' ? body.stableId : Number(body.stableId);
+  const url = typeof body.url === 'string' ? body.url.trim() : '';
+  const publicUrl = typeof body.publicUrl === 'string' ? body.publicUrl.trim() : undefined;
+  const title = typeof body.title === 'string' ? body.title.trim() : undefined;
+
+  if (!sourceId) {
+    res.status(400).json({ success: false, error: 'Missing sourceId.', code: 'INVALID_PARAM' });
+    return;
+  }
+  if (!Number.isSafeInteger(stableId) || stableId === 0) {
+    res.status(400).json({ success: false, error: 'Invalid stableId.', code: 'INVALID_PARAM' });
+    return;
+  }
+  if (!url) {
+    res.status(400).json({ success: false, error: 'Missing url.', code: 'INVALID_PARAM' });
+    return;
+  }
+
+  try {
+    const resolved = await resolveKotatsuManga({ sourceId, stableId, url, publicUrl, title });
+    res.json({ success: true, data: resolved });
+  } catch (err) {
+    if (err instanceof ProviderGatewayError) {
+      res.status(err.statusCode).json({ success: false, error: err.message, code: err.code });
+    } else {
+      res.status(502).json({ success: false, error: 'Could not resolve Kotatsu manga.' });
     }
   }
 }

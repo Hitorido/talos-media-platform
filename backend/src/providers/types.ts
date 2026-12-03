@@ -63,6 +63,10 @@ export type BackendSearchResult = {
   description?: string;
   genres?: string[];
   status?: string;
+  kotatsuSourceId?: string;
+  stableId?: number;
+  kotatsuUrl?: string;
+  kotatsuPublicUrl?: string;
 };
 
 export type BackendNormalizedMedia = {
@@ -80,6 +84,10 @@ export type BackendNormalizedMedia = {
   artist?: string;
   rating?: number;
   language?: string;
+  kotatsuSourceId?: string;
+  stableId?: number;
+  kotatsuUrl?: string;
+  kotatsuPublicUrl?: string;
 };
 
 export type BackendNormalizedChapter = {
