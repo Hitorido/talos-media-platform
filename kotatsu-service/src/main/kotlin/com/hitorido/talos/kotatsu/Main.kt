@@ -29,6 +29,7 @@ import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
+import org.koitharu.kotatsu.parsers.util.generateUid
 import org.jsoup.HttpStatusException
 import java.awt.image.BufferedImage
 import java.net.InetSocketAddress
@@ -47,6 +48,13 @@ private val mapper = jacksonObjectMapper()
 
 private data class SearchBody(val sourceId: String = "", val query: String = "")
 private data class ReferenceBody(val sourceId: String = "", val reference: String = "")
+private data class ResolveBody(
+    val sourceId: String = "",
+    val stableId: Long = 0,
+    val url: String = "",
+    val publicUrl: String? = null,
+    val title: String? = null,
+)
 private data class ParserSource(
     val id: String,
     val name: String,
@@ -492,6 +500,10 @@ private fun handle(exchange: HttpExchange, token: String) {
                 }
                 send(exchange, 200, mapOf("pages" to pages))
             }
+            path == "/v1/resolve" && exchange.requestMethod == "POST" -> {
+                val body: ResolveBody = readResolveBody(exchange)
+                send(exchange, 200, resolveMangaByStableId(body))
+            }
             path.startsWith("/v1/images/") && exchange.requestMethod == "GET" -> {
                 val imageReference = path.removePrefix("/v1/images/")
                 val (contentType, bytes) = loadImage(imageReference)
@@ -530,6 +542,50 @@ private fun readBody(exchange: HttpExchange): ReferenceBody {
     val requestBytes = exchange.requestBody.use { it.readNBytes(16_385) }
     require(requestBytes.size <= 16_384) { "Request body is too large." }
     return mapper.readValue(requestBytes)
+}
+
+private fun readResolveBody(exchange: HttpExchange): ResolveBody {
+    val requestBytes = exchange.requestBody.use { it.readNBytes(16_385) }
+    require(requestBytes.size <= 16_384) { "Request body is too large." }
+    return mapper.readValue(requestBytes)
+}
+
+@OptIn(org.koitharu.kotatsu.parsers.InternalParsersApi::class)
+private fun resolveMangaByStableId(body: ResolveBody): DetailsResponse {
+    requireSourceId(body.sourceId)
+    require(body.stableId != 0L) { "Invalid stable manga id." }
+    val normalizedUrl = body.url.trim()
+    require(normalizedUrl.isNotBlank() && normalizedUrl.length <= 2048) { "Invalid manga url." }
+    val source = getSource(body.sourceId)
+    require(!source.isBroken) { "This parser is marked broken upstream." }
+    val parser = getParser(body.sourceId)
+    val expectedId = parser.generateUid(normalizedUrl)
+    require(expectedId == body.stableId) { "Stable ID does not match manga URL for this source." }
+
+    val reconstructed = Manga(
+        id = body.stableId,
+        title = body.title?.trim().orEmpty(),
+        altTitles = emptySet(),
+        url = normalizedUrl,
+        publicUrl = body.publicUrl?.trim().orEmpty(),
+        rating = -1f,
+        contentRating = null,
+        coverUrl = null,
+        tags = emptySet(),
+        state = null,
+        authors = emptySet(),
+        largeCoverUrl = null,
+        description = null,
+        chapters = null,
+        source = source,
+    )
+    val details = runBlocking { parser.getDetails(reconstructed) }
+    val refreshedMangaReference = mangaReferences.put(StoredManga(body.sourceId, details))
+
+    return DetailsResponse(
+        manga = details.toSearchItem(refreshedMangaReference),
+        chapters = chapterItems(body.sourceId, refreshedMangaReference, details.chapters.orEmpty()),
+    )
 }
 
 internal class KotatsuHttpService(port: Int, private val token: String) : AutoCloseable {

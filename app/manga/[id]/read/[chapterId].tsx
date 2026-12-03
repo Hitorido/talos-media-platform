@@ -404,6 +404,10 @@ function MangaReaderScreen() {
         pageNumber: page,
         totalPages: ch.pageCount,
         updatedAt: Date.now(),
+        kotatsuSourceId: manga.kotatsuSourceId,
+        stableId: manga.stableId,
+        kotatsuUrl: manga.kotatsuUrl,
+        kotatsuPublicUrl: manga.kotatsuPublicUrl,
       });
       // Ensure the manga is in the library store for continue reading/history
       useLibraryStore.getState().rememberMedia({
@@ -414,6 +418,10 @@ function MangaReaderScreen() {
         genres: manga.genres,
         mediaType: manga.mediaType ?? 'manga',
         chapterCount: manga.chapters.length,
+        kotatsuSourceId: manga.kotatsuSourceId,
+        stableId: manga.stableId,
+        kotatsuUrl: manga.kotatsuUrl,
+        kotatsuPublicUrl: manga.kotatsuPublicUrl,
       });
     },
     [manga, chaptersToLoad, setChapterProgress],
@@ -623,7 +631,12 @@ function MangaReaderScreen() {
       mediaId: manga.id,
       unitId: savedChapter.id,
       unitTitle: savedChapter.title,
+      chapterNumber: savedChapter.number,
       position: location?.pageNumber ?? currentPage,
+      kotatsuSourceId: manga.kotatsuSourceId,
+      stableId: manga.stableId,
+      kotatsuUrl: manga.kotatsuUrl,
+      kotatsuPublicUrl: manga.kotatsuPublicUrl,
       previewUri,
       progress: savedChapter.pages.length
         ? Math.min(

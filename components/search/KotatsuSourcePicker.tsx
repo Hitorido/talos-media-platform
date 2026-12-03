@@ -1,18 +1,21 @@
-import { useEffect, useState } from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { fetchKotatsuSources, setKotatsuSourceId, type KotatsuSource } from '@/providers/kotatsu';
 import { Text as StyledText } from '@/components/ui/Text';
+import { fetchKotatsuSources, type KotatsuSource } from '@/providers/kotatsu';
+import { useProviderStore } from '@/stores/providerStore';
+import { useEffect, useState } from 'react';
+import { Modal, ScrollView, TouchableOpacity, View } from 'react-native';
 
 interface KotatsuSourcePickerProps {
   visible: boolean;
   onClose: () => void;
-  onSelect: (sourceId: string) => void;
+  onSelect?: (sourceId: string) => void;
 }
 
 export function KotatsuSourcePicker({ visible, onClose, onSelect }: KotatsuSourcePickerProps) {
   const [sources, setSources] = useState<KotatsuSource[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedSourceId = useProviderStore((state) => state.getSelectedKotatsuSource());
+  const setSelectedSourceId = useProviderStore((state) => state.setSelectedKotatsuSource);
 
   useEffect(() => {
     if (!visible) return;
@@ -35,8 +38,8 @@ export function KotatsuSourcePicker({ visible, onClose, onSelect }: KotatsuSourc
   }, [visible]);
 
   const handleSelect = (sourceId: string) => {
-    setKotatsuSourceId(sourceId);
-    onSelect(sourceId);
+    setSelectedSourceId(sourceId);
+    onSelect?.(sourceId);
     onClose();
   };
 
@@ -69,7 +72,7 @@ export function KotatsuSourcePicker({ visible, onClose, onSelect }: KotatsuSourc
                 <TouchableOpacity
                   key={source.id}
                   onPress={() => handleSelect(source.id)}
-                  className="bg-neutral-800 rounded-lg p-3 mb-2"
+                  className={`rounded-lg p-3 mb-2 ${selectedSourceId === source.id ? 'bg-primary-600' : 'bg-neutral-800'}`}
                 >
                   <StyledText className="text-white font-medium">{source.name}</StyledText>
                   <StyledText className="text-neutral-400 text-sm mt-1">

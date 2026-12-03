@@ -7,11 +7,16 @@ export type MediaBookmark = {
   kind: 'manga' | 'anime';
   unitId: string;
   unitTitle: string;
+  chapterNumber?: number;
   position: number;
   previewUri?: string;
   progress?: number;
   view?: { fraction: number; scale: number; pan: number; mode?: 'vertical' | 'horizontal' };
   createdAt: number;
+  kotatsuSourceId?: string;
+  stableId?: number;
+  kotatsuUrl?: string;
+  kotatsuPublicUrl?: string;
 };
 type State = {
   save: (bookmark: Omit<MediaBookmark, 'id' | 'createdAt'>) => void;

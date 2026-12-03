@@ -43,6 +43,10 @@ export const useLibraryStore = create<LibraryState>()(
             customCoverUrl,
             coverUrl: customCoverUrl ?? media.coverUrl,
             providerId: media.providerId || existing?.providerId,
+            kotatsuSourceId: media.kotatsuSourceId ?? existing?.kotatsuSourceId,
+            stableId: media.stableId ?? existing?.stableId,
+            kotatsuUrl: media.kotatsuUrl ?? existing?.kotatsuUrl,
+            kotatsuPublicUrl: media.kotatsuPublicUrl ?? existing?.kotatsuPublicUrl,
           };
           return JSON.stringify(existing) === JSON.stringify(nextMedia)
             ? state
@@ -59,6 +63,10 @@ export const useLibraryStore = create<LibraryState>()(
             originalCoverUrl,
             customCoverUrl: coverUrl,
             coverUrl: coverUrl ?? originalCoverUrl,
+            kotatsuSourceId: media.kotatsuSourceId ?? existing?.kotatsuSourceId,
+            stableId: media.stableId ?? existing?.stableId,
+            kotatsuUrl: media.kotatsuUrl ?? existing?.kotatsuUrl,
+            kotatsuPublicUrl: media.kotatsuPublicUrl ?? existing?.kotatsuPublicUrl,
           };
           return { media: { ...state.media, [media.id]: nextMedia } };
         }),

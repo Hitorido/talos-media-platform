@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 
 import {
-    KotatsuSourcePicker,
     SearchBar,
     SearchEmptyState,
     SearchErrorState,
@@ -51,8 +50,8 @@ export default function SearchScreen() {
 
   const [genre, setGenre] = useState('All genres');
   const [source, setSource] = useState('All sources');
-  const [showKotatsuPicker, setShowKotatsuPicker] = useState(false);
   const enabled = useProviderStore((state) => state.enabled);
+  const selectedKotatsuSource = useProviderStore((state) => state.getSelectedKotatsuSource());
   const [discoveryItems, setDiscoveryItems] = useState<(DiscoveryItem | DiscoveryMovieItem)[]>([]);
   const [providerBrowseResults, setProviderBrowseResults] = useState<SearchResult[]>([]);
   const [providerBrowseLoading, setProviderBrowseLoading] = useState(false);
@@ -96,12 +95,6 @@ export default function SearchScreen() {
       ? null
       : allProviders.find((p) => p.definition.name === selectedSource)?.definition.id;
 
-  // Show Kotatsu source picker when Kotatsu provider is selected
-  useEffect(() => {
-    if (selectedProviderId === 'kotatsu') {
-      setShowKotatsuPicker(true);
-    }
-  }, [selectedProviderId]);
   useEffect(() => {
     if (hasQuery || !selectedProviderId || !enabled[selectedProviderId]) {
       setProviderBrowseResults([]);
@@ -290,14 +283,6 @@ export default function SearchScreen() {
           ) : null}
         </View>
       </KeyboardAvoidingView>
-      <KotatsuSourcePicker
-        visible={showKotatsuPicker}
-        onClose={() => setShowKotatsuPicker(false)}
-        onSelect={() => {
-          // Re-trigger search with new Kotatsu source
-          if (query.trim()) retry();
-        }}
-      />
     </Screen>
   );
 }

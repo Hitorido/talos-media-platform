@@ -23,6 +23,10 @@ export type SearchResult = {
   status?: string;
   /** Whether the content is marked as mature/adult */
   isMature?: boolean;
+  kotatsuSourceId?: string;
+  stableId?: number;
+  kotatsuUrl?: string;
+  kotatsuPublicUrl?: string;
 };
 
 export type SearchResponse = {

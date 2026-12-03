@@ -11,9 +11,16 @@
  * This module also exports helpers for the source picker UI.
  */
 import { getApiBaseUrl } from '@/lib/apiConfig';
+
+
 import type { MediaProvider } from '@/providers/types';
+
 import { apiRequestWithWake as apiRequest } from '@/services/api/client';
+import {
+  ensureVerifiedKotatsuSources,
+} from '@/services/kotatsuSourceVerification';
 import { encodeMediaRouteId, type NormalizedMedia, type NormalizedPage } from '@/types/provider';
+import type { SearchResult } from '@/types/search';
 
 export type KotatsuSource = {
   id: string;
@@ -32,15 +39,59 @@ export async function fetchKotatsuSources(signal?: AbortSignal): Promise<Kotatsu
   return data.sources;
 }
 
-// Kotatsu source ID state for search context
-let currentKotatsuSourceId: string | null = null;
+/**
+ * Search across multiple Kotatsu source IDs with bounded concurrency, per-source timeout,
+ * and failure isolation.
+ */
+export async function searchKotatsuSources(params: {
+  query: string;
+  sourceIds: string[];
+  limit?: number;
+  maxConcurrency?: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  searchSource: (sourceId: string, signal: AbortSignal) => Promise<SearchResult[]>;
+}): Promise<SearchResult[]> {
+  const {
+    sourceIds,
+    limit = 20,
+    maxConcurrency = 5,
+    timeoutMs = 10_000,
+    signal,
+    searchSource,
+  } = params;
 
-export function setKotatsuSourceId(sourceId: string | null): void {
-  currentKotatsuSourceId = sourceId;
-}
+  if (sourceIds.length === 0 || signal?.aborted) return [];
 
-export function getKotatsuSourceId(): string | null {
-  return currentKotatsuSourceId;
+  const combined: SearchResult[] = [];
+  let cursor = 0;
+  const workerCount = Math.min(Math.max(1, maxConcurrency), sourceIds.length);
+
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (cursor < sourceIds.length) {
+      if (signal?.aborted) break;
+      const sourceId = sourceIds[cursor++];
+      const controller = new AbortController();
+      const onAbort = () => controller.abort();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const items = await searchSource(sourceId, controller.signal);
+        if (!signal?.aborted) {
+          combined.push(...items);
+        }
+      } catch {
+        // Isolate per-source failures so other sources continue
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      }
+    }
+  });
+
+  await Promise.all(workers);
+  return combined.slice(0, limit);
 }
 
 /**
@@ -68,7 +119,7 @@ export function kotatsuProvider(): MediaProvider {
       description: 'Kotatsu parser service — 1,400+ manga/manhwa/manhua sources.',
       mediaTypes: ['manga', 'manhwa', 'manhua'],
       capabilities: ['search', 'details', 'chapters', 'pages'],
-      status: 'requires-configuration',
+      status: 'working',
       statusNote:
         'Requires KOTATSU_PARSER_URL and KOTATSU_PARSER_TOKEN on the backend. Use source picker to select a Kotatsu source before searching.',
       executionMode: 'scraper-backend',
@@ -78,44 +129,62 @@ export function kotatsuProvider(): MediaProvider {
 
     async search(query, context) {
       if (context.filter === 'anime' || context.filter === 'novel') return [];
-      
-      // Kotatsu requires a source selection - use the Kotatsu source picker UI
-      const kotatsuSourceId = getKotatsuSourceId();
-      if (!kotatsuSourceId) {
-        // No source selected - return empty results
+
+      const verifiedWorkingIds = await ensureVerifiedKotatsuSources({
+        fetchSources: fetchKotatsuSources,
+        signal: context.signal,
+      });
+
+      if (verifiedWorkingIds.length === 0) {
         return [];
       }
 
-      // Encode query as "SOURCEID|||realQuery" for the backend adapter
-      const encodedQuery = `${kotatsuSourceId}|||${query}`;
-      
-      const data = await apiRequest<{
-        results: {
-          sourceId: string;
-          title: string;
-          coverUrl?: string;
-          status?: string;
-          mediaType: string;
-          genres?: string[];
-        }[];
-      }>(
-        `/api/content/search?providerId=${id}&mediaType=manga&q=${encodeURIComponent(encodedQuery)}`,
-        { signal: context.signal },
-      );
-      return data.results.slice(0, context.limit ?? 20).map((item) => ({
-        id: encodeMediaRouteId(id, item.sourceId),
-        providerId: id,
-        sourceId: item.sourceId,
-        title: item.title,
-        status: item.status,
-        coverUrl: imageUrl(item.coverUrl ?? ''),
-        type: 'manga' as const,
-        comicFormat: (
-          ['manhwa', 'manhua'].includes(item.mediaType) ? item.mediaType : 'manga'
-        ) as 'manga' | 'manhwa' | 'manhua',
-        subtitle: name,
-        tags: [name, ...(item.genres ?? [])],
-      }));
+      return searchKotatsuSources({
+        query,
+        sourceIds: verifiedWorkingIds,
+        limit: context.limit ?? 20,
+        signal: context.signal,
+        searchSource: async (kotatsuSourceId, signal) => {
+          const encodedQuery = `${kotatsuSourceId}|||${query}`;
+          const data = await apiRequest<{
+            results: {
+              sourceId: string;
+              title: string;
+              coverUrl?: string;
+              status?: string;
+              mediaType: string;
+              genres?: string[];
+              kotatsuSourceId?: string;
+              stableId?: number;
+              kotatsuUrl?: string;
+              kotatsuPublicUrl?: string;
+            }[];
+          }>(
+            `/api/content/search?providerId=${id}&mediaType=manga&q=${encodeURIComponent(encodedQuery)}`,
+            { signal },
+          );
+          return data.results.map((item) => ({
+            id: encodeMediaRouteId(id, item.sourceId),
+            providerId: id,
+            sourceId: item.sourceId,
+            title: item.title,
+            status: item.status,
+            coverUrl: imageUrl(item.coverUrl ?? ''),
+            type: 'manga' as const,
+            comicFormat: (
+              ['manhwa', 'manhua'].includes(item.mediaType) ? item.mediaType : 'manga'
+            ) as 'manga' | 'manhwa' | 'manhua',
+            subtitle: name,
+            tags: [name, ...(item.genres ?? [])],
+            kotatsuSourceId:
+              item.kotatsuSourceId ??
+              (item.sourceId.includes(':') ? item.sourceId.split(':')[0] : kotatsuSourceId),
+            stableId: item.stableId,
+            kotatsuUrl: item.kotatsuUrl,
+            kotatsuPublicUrl: item.kotatsuPublicUrl,
+          }));
+        },
+      });
     },
 
     async getDetails(ref) {
@@ -127,6 +196,7 @@ export function kotatsuProvider(): MediaProvider {
         ref,
         genres: data.genres ?? [],
         coverUrl: imageUrl(data.coverUrl ?? ''),
+        kotatsuSourceId: data.kotatsuSourceId ?? (ref.sourceId.includes(':') ? ref.sourceId.split(':')[0] : undefined),
       };
     },
 

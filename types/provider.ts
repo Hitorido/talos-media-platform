@@ -54,6 +54,10 @@ export type NormalizedMedia = {
   artist?: string;
   rating?: number;
   language?: string;
+  kotatsuSourceId?: string;
+  stableId?: number;
+  kotatsuUrl?: string;
+  kotatsuPublicUrl?: string;
 };
 
 export type NormalizedChapter = {

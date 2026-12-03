@@ -34,6 +34,10 @@ export type MangaDetails = {
   status: 'ongoing' | 'completed';
   chapters: MangaChapter[];
   mediaType?: 'manga' | 'manhwa' | 'manhua';
+  kotatsuSourceId?: string;
+  stableId?: number;
+  kotatsuUrl?: string;
+  kotatsuPublicUrl?: string;
 };
 
 export type ChapterReadingProgress = {
@@ -44,6 +48,10 @@ export type ChapterReadingProgress = {
   pageNumber: number;
   totalPages: number;
   updatedAt: number;
+  kotatsuSourceId?: string;
+  stableId?: number;
+  kotatsuUrl?: string;
+  kotatsuPublicUrl?: string;
 };
 
 export type ContinueReadingEntry = {

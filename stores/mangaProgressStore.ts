@@ -72,12 +72,21 @@ export const useMangaProgressStore = create<MangaProgressState>()(
 
       setChapterProgress: (progress) => {
         if (usePrivacyStore.getState().incognito) return;
-        set((state) => ({
-          progressByManga: {
-            ...state.progressByManga,
-            [progress.mangaId]: progress,
-          },
-        }));
+        set((state) => {
+          const existing = state.progressByManga[progress.mangaId];
+          return {
+            progressByManga: {
+              ...state.progressByManga,
+              [progress.mangaId]: {
+                ...progress,
+                kotatsuSourceId: progress.kotatsuSourceId ?? existing?.kotatsuSourceId,
+                stableId: progress.stableId ?? existing?.stableId,
+                kotatsuUrl: progress.kotatsuUrl ?? existing?.kotatsuUrl,
+                kotatsuPublicUrl: progress.kotatsuPublicUrl ?? existing?.kotatsuPublicUrl,
+              },
+            },
+          };
+        });
       },
 
       getMangaProgress: (mangaId) => get().progressByManga[mangaId],

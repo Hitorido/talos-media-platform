@@ -1,4 +1,3 @@
-export { KotatsuSourcePicker } from '@/components/search/KotatsuSourcePicker';
 export { SearchBar } from '@/components/search/SearchBar';
 export { SearchEmptyState } from '@/components/search/SearchEmptyState';
 export { SearchErrorState } from '@/components/search/SearchErrorState';

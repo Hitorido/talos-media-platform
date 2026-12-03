@@ -2,10 +2,10 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import {
-  getDefaultProviderEnabledMap,
-  initializeProviders,
-  providerRegistry,
-  RESTORED_SOURCE_IDS,
+    getDefaultProviderEnabledMap,
+    initializeProviders,
+    providerRegistry,
+    RESTORED_SOURCE_IDS,
 } from '@/providers';
 import { appPersistStorage } from '@/stores/persistStorage';
 import type { ProviderStatus } from '@/types/provider';
@@ -14,6 +14,8 @@ type ProviderPreferences = {
   enabled: Record<string, boolean>;
   preferredByMediaType: Partial<Record<string, string>>;
   statusOverrides: Record<string, ProviderStatus>;
+  // Kotatsu-specific: selected individual source ID (e.g., "MANGADEX")
+  selectedKotatsuSource: string | null;
 };
 
 type ProviderStoreState = ProviderPreferences & {
@@ -23,6 +25,8 @@ type ProviderStoreState = ProviderPreferences & {
   getPreferredProvider: (mediaType: string) => string | undefined;
   setProviderStatus: (providerId: string, status: ProviderStatus) => void;
   getProviderStatus: (providerId: string) => ProviderStatus;
+  setSelectedKotatsuSource: (sourceId: string | null) => void;
+  getSelectedKotatsuSource: () => string | null;
 };
 
 /**
@@ -73,6 +77,7 @@ export const useProviderStore = create<ProviderStoreState>()(
         novel: 'novelcodex',
       },
       statusOverrides: {},
+      selectedKotatsuSource: null,
 
       isProviderEnabled: (providerId) => get().enabled[providerId] === true,
 
@@ -117,6 +122,12 @@ export const useProviderStore = create<ProviderStoreState>()(
         initializeProviders();
         return providerRegistry.get(providerId)?.definition.status ?? 'unavailable';
       },
+
+      setSelectedKotatsuSource: (sourceId) => {
+        set({ selectedKotatsuSource: sourceId });
+      },
+
+      getSelectedKotatsuSource: () => get().selectedKotatsuSource,
     }),
     {
       name: 'providers',
@@ -126,12 +137,14 @@ export const useProviderStore = create<ProviderStoreState>()(
         enabled: state.enabled,
         preferredByMediaType: state.preferredByMediaType,
         statusOverrides: state.statusOverrides,
+        selectedKotatsuSource: state.selectedKotatsuSource,
       }),
       migrate: (persisted, version) => {
         const saved = persisted as Partial<ProviderPreferences> | undefined;
         const enabled: Record<string, boolean> = { ...saved?.enabled };
         const preferredByMediaType = { ...saved?.preferredByMediaType };
         const statusOverrides: Record<string, ProviderStatus> = { ...saved?.statusOverrides };
+        const selectedKotatsuSource = saved?.selectedKotatsuSource ?? null;
         const activeIds = getActiveProviderIds();
 
         // Drop stale/removed Consumet entries so they never reappear in Sources.
@@ -158,7 +171,7 @@ export const useProviderStore = create<ProviderStoreState>()(
           }
         }
 
-        return { ...saved, enabled, preferredByMediaType, statusOverrides };
+        return { ...saved, enabled, preferredByMediaType, statusOverrides, selectedKotatsuSource };
       },
       merge: (persisted, current) => {
         const saved = persisted as Partial<ProviderPreferences> | undefined;
@@ -199,6 +212,7 @@ export const useProviderStore = create<ProviderStoreState>()(
           enabled: mergeEnabledState(sanitizedEnabled),
           preferredByMediaType: sanitizedPreferredByMediaType,
           statusOverrides: sanitizedStatusOverrides,
+          selectedKotatsuSource: saved?.selectedKotatsuSource ?? current.selectedKotatsuSource,
         };
       },
     },

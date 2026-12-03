@@ -2,6 +2,15 @@ import { getApiBaseUrl } from '@/lib/apiConfig';
 import { initializeProviders, providerRegistry } from '@/providers';
 import type { MediaProvider } from '@/providers/types';
 import { providerSupports } from '@/providers/types';
+import {
+    findPersistedKotatsuIdentity,
+    getRecoveredKotatsuSourceId,
+    isExpiredKotatsuReferenceError,
+    matchRecoveredChapterId,
+    recoverKotatsuManga,
+    resolvedToNormalizedChapters,
+    resolvedToNormalizedMedia,
+} from '@/services/kotatsuRecovery';
 import { loadOfflineCatalog } from '@/services/offlineCatalog';
 import { resolveAnimeSource, resolveNovelChapter } from '@/services/offlineResolver';
 import {
@@ -152,12 +161,12 @@ function resolveMediaRef(routeOrSourceId: string): MediaRef {
   return { providerId: 'unknown', sourceId: routeOrSourceId };
 }
 
-function dedupeSearchResults(results: SearchResult[]): SearchResult[] {
+export function dedupeSearchResults(results: SearchResult[]): SearchResult[] {
   const seen = new Set<string>();
   const deduped: SearchResult[] = [];
 
   for (const result of results) {
-    const key = `${result.title.toLowerCase()}::${result.providerId}`;
+    const key = `${result.title.toLowerCase()}::${result.providerId}::${result.kotatsuSourceId ?? ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
     deduped.push(result);
@@ -322,7 +331,23 @@ export async function getMediaDetails(routeId: string): Promise<NormalizedMedia>
     throw new Error(`Provider "${ref.providerId}" does not support details.`);
   }
 
-  return withProviderHealth(ref.providerId, () => provider.getDetails!(ref));
+  const effectiveRef =
+    ref.providerId === 'kotatsu'
+      ? { ...ref, sourceId: getRecoveredKotatsuSourceId(routeId) ?? ref.sourceId }
+      : ref;
+
+  try {
+    return await withProviderHealth(ref.providerId, () => provider.getDetails!(effectiveRef));
+  } catch (error) {
+    if (ref.providerId === 'kotatsu' && isExpiredKotatsuReferenceError(error)) {
+      const identity = findPersistedKotatsuIdentity(routeId);
+      if (identity) {
+        const resolved = await recoverKotatsuManga(routeId, identity);
+        return resolvedToNormalizedMedia(routeId, resolved, identity);
+      }
+    }
+    throw error;
+  }
 }
 
 // Only suppress a title after an actual empty chapter-list response, never a transport failure.
@@ -347,7 +372,24 @@ export async function getMediaChapters(routeId: string): Promise<NormalizedChapt
     throw new Error(`Provider "${ref.providerId}" does not support chapters.`);
   }
 
-  const chapters = await withProviderHealth(ref.providerId, () => provider.getChapters!(ref));
+  const effectiveRef =
+    ref.providerId === 'kotatsu'
+      ? { ...ref, sourceId: getRecoveredKotatsuSourceId(routeId) ?? ref.sourceId }
+      : ref;
+
+  let chapters: NormalizedChapter[];
+  try {
+    chapters = await withProviderHealth(ref.providerId, () =>
+      provider.getChapters!(effectiveRef),
+    );
+  } catch (error) {
+    if (ref.providerId === 'kotatsu' && isExpiredKotatsuReferenceError(error)) {
+      const resolved = await recoverKotatsuManga(routeId);
+      chapters = resolvedToNormalizedChapters(resolved);
+    } else {
+      throw error;
+    }
+  }
   const key = chapterAvailabilityKey(routeId);
   if (chapters.length) emptyChapterLists.delete(key);
   else {
@@ -626,9 +668,35 @@ export async function getMangaChapterPages(
   const provider = providerRegistry.get(ref.providerId);
 
   if (provider?.getChapterPages) {
-    const pages = await withProviderHealth(ref.providerId, () =>
-      provider.getChapterPages!(ref, chapterId),
-    );
+    const effectiveRef =
+      ref.providerId === 'kotatsu'
+        ? { ...ref, sourceId: getRecoveredKotatsuSourceId(routeId) ?? ref.sourceId }
+        : ref;
+
+    let pages;
+    try {
+      pages = await withProviderHealth(ref.providerId, () =>
+        provider.getChapterPages!(effectiveRef, chapterId),
+      );
+    } catch (error) {
+      if (ref.providerId === 'kotatsu' && isExpiredKotatsuReferenceError(error)) {
+        const resolved = await recoverKotatsuManga(routeId);
+        const freshChapters = resolvedToNormalizedChapters(resolved);
+        const matchedChapterId = matchRecoveredChapterId(routeId, chapterId, freshChapters);
+        if (!matchedChapterId) {
+          throw new Error(
+            'This chapter reference expired and could not be matched safely. Please reopen the chapter from the chapter list.',
+          );
+        }
+        const freshRef = { ...ref, sourceId: resolved.sourceId };
+        pages = await withProviderHealth(ref.providerId, () =>
+          provider.getChapterPages!(freshRef, matchedChapterId),
+        );
+      } else {
+        throw error;
+      }
+    }
+
     return pages.map((page) => ({
       pageNumber: page.pageNumber,
       imageUrl: page.imageUrl,

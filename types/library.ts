@@ -28,4 +28,9 @@ export type LibraryMedia = {
   chapterCount?: number;
   episodeCount?: number;
   providerId?: string;
+  // Kotatsu stable manga identity for recovery after reference expiration
+  kotatsuSourceId?: string;
+  stableId?: number;
+  kotatsuUrl?: string;
+  kotatsuPublicUrl?: string;
 };
